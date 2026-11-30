@@ -41,7 +41,7 @@ RUN curl -fsSL -o /tmp/wp-offload-media.zip "https://downloads.wordpress.org/plu
 
 # en_GB core language pack, matching WP_VERSION above by construction --
 # only the checksum needs a bump when that changes.
-ARG WP_LANG_EN_GB_SHA256=dfb7ae1343bf750c5a72bd4115fe912873df7bdfe07e555b6b7f82d58af34c1a
+ARG WP_LANG_EN_GB_SHA256=777b67d16b4e7b439b614124149f1e299b9fee9a2e03bd424b63a196013dd3bd
 RUN mkdir -p /usr/src/wordpress/wp-content/languages \
     && curl -fsSL -o /tmp/en_GB.zip "https://downloads.wordpress.org/translation/core/${WP_VERSION}/en_GB.zip" \
     && echo "${WP_LANG_EN_GB_SHA256}  /tmp/en_GB.zip" | sha256sum -c - \
