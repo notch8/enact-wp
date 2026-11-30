@@ -351,20 +351,25 @@ and blocks deactivating it from wp-admin, the same way
 
 The S3 bucket, its IAM user/access key, and (optionally) its CloudFront
 distribution live in `notch8-ops` (`terraform/s3.tf`, `wp_uploads_iam.tf`,
-`cloudfront_wp_uploads.tf`), one bucket per cluster via the `wp-uploads` key
-in `enable_s3_buckets`. Bucket versioning plus a 90-day noncurrent-version
-expiration is the backup/retention story -- an overwritten or deleted upload
-is recoverable for 90 days, after which S3 reclaims the storage.
+`cloudfront_wp_uploads.tf`), keyed by environment name (`wp-uploads-staging` /
+`wp-uploads-production` in `enable_s3_buckets`) rather than one per cluster --
+both enact-wp environments currently run on the same `enact` cluster, same as
+its `repository-staging`/`repository-production` buckets. Bucket versioning
+plus a 90-day noncurrent-version expiration is the backup/retention story --
+an overwritten or deleted upload is recoverable for 90 days, after which S3
+reclaims the storage.
 
 ### Turning it on for an environment
 
-1. In `notch8-ops`, apply with `"wp-uploads"` in that cluster's
-   `enable_s3_buckets` and (if using CloudFront) `enable_wp_uploads_cloudfront
-   = true` / `wp_uploads_cloudfront_host` set, then add the ACM cert's DNS
+1. In `notch8-ops`, apply with `"wp-uploads-staging"` or
+   `"wp-uploads-production"` in that cluster's `enable_s3_buckets`, and that
+   environment's entry in `wp_uploads_environments` (set `cloudfront = true` /
+   `cloudfront_host` to use CloudFront). Then add the ACM cert's DNS
    validation CNAME and point the CloudFront host at the distribution in
-   Cloudflare (see that file's header comment for the exact sequence).
-2. Create an access key for the `<cluster>-wp-uploads` IAM user and store it
-   in that environment's 1Password item as `s3-access-key-id` /
+   Cloudflare (see `cloudfront_wp_uploads.tf`'s header comment for the exact
+   sequence).
+2. Create an access key for the `<cluster>-wp-uploads-<env>` IAM user and
+   store it in that environment's 1Password item as `s3-access-key-id` /
    `s3-secret-access-key` (see "Secrets").
 3. Set `s3Uploads.enabled: true` in `ops/staging-values.yaml` or
    `ops/production-values.yaml` and run the **Deploy** workflow. Setting it

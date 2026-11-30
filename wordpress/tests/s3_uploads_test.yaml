@@ -13,7 +13,7 @@ values:
 set:
   image.tag: test
   s3Uploads.enabled: true
-  s3Uploads.bucket: enact-staging-wp-uploads-822951369940
+  s3Uploads.bucket: enact-wp-uploads-staging-822951369940
   s3Uploads.region: eu-west-1
   s3Uploads.deliveryDomain: wp-uploads-staging.enacthyku.com
 tests:
@@ -38,7 +38,7 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: WORDPRESS_S3_UPLOADS_BUCKET
-            value: enact-staging-wp-uploads-822951369940
+            value: enact-wp-uploads-staging-822951369940
       - template: templates/deployment.yaml
         contains:
           path: spec.template.spec.containers[0].env

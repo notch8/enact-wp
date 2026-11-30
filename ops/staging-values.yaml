@@ -20,6 +20,6 @@ twoFactor:
 # exist and 1Password has s3-access-key-id/s3-secret-access-key for this env.
 s3Uploads:
   enabled: false
-  bucket: enact-staging-wp-uploads-822951369940
+  bucket: enact-wp-uploads-staging-822951369940
   region: eu-west-1
   deliveryDomain: wp-uploads-staging.enacthyku.com
