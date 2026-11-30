@@ -35,6 +35,20 @@ if [ -n "$two_factor_version" ]; then
     fi
 fi
 
+wp_offload_media_version=$(sed -n 's/^ARG WP_OFFLOAD_MEDIA_VERSION=//p' Dockerfile)
+if [ -n "$wp_offload_media_version" ]; then
+    wp_offload_media_zip=$(mktemp)
+    curl -fsSL "https://downloads.wordpress.org/plugin/amazon-s3-and-cloudfront.${wp_offload_media_version}.zip" -o "$wp_offload_media_zip"
+    expected_wp_offload_media_sha256=$($hash_cmd "$wp_offload_media_zip" | cut -d' ' -f1)
+    rm "$wp_offload_media_zip"
+    current_wp_offload_media_sha256=$(sed -n 's/^ARG WP_OFFLOAD_MEDIA_SHA256=//p' Dockerfile)
+    if [ "$expected_wp_offload_media_sha256" != "$current_wp_offload_media_sha256" ]; then
+        sed -i.bak "s/^ARG WP_OFFLOAD_MEDIA_SHA256=.*/ARG WP_OFFLOAD_MEDIA_SHA256=${expected_wp_offload_media_sha256}/" Dockerfile
+        rm Dockerfile.bak
+        echo "Updated WP_OFFLOAD_MEDIA_SHA256 for ${wp_offload_media_version}: ${expected_wp_offload_media_sha256}"
+    fi
+fi
+
 wp_version=$(sed -n 's/^ARG WP_VERSION=//p' Dockerfile)
 if [ -n "$wp_version" ]; then
     lang_zip=$(mktemp)

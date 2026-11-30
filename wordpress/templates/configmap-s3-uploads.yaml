@@ -1,0 +1,14 @@
+{{- if .Values.s3Uploads.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-s3-uploads
+  labels:
+    app.kubernetes.io/name: wordpress
+    app.kubernetes.io/instance: {{ .Release.Name }}
+data:
+  # Source lives in files/mu-plugins/ (not inline here) so docker-compose.yml can mount
+  # the same file for local testing.
+  s3-uploads-policy.php: |
+{{ .Files.Get "files/mu-plugins/s3-uploads-policy.php" | indent 4 }}
+{{- end }}

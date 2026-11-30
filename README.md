@@ -232,10 +232,10 @@ What the policy does:
 
 `Dockerfile` bakes a pinned, checksum-verified copy of the plugin into the
 image (`TWO_FACTOR_VERSION`), the same way WordPress core itself ships, and
-it's authoritative: only `wp-content/uploads` is on the persistent volume
-(see "Versions"), so every pod start gets exactly this version regardless of
-anything previously installed there. `pluginLockdown.enabled` (on by
-default) also blocks installing a different one from wp-admin or REST.
+it's authoritative: nothing in the pod persists (see "Versions"), so every
+pod start gets exactly this version regardless of anything previously
+installed there. `pluginLockdown.enabled` (on by default) also blocks
+installing a different one from wp-admin or REST.
 
 ### Turning it on for an environment
 
@@ -303,7 +303,7 @@ and has view-only access until they do.
 - `wordpress/tests/` -- the helm-unittest test suites.
 - `wordpress/files/mu-plugins/` -- must-use plugin sources the chart mounts
   via ConfigMap (and docker compose mounts locally); see "Two-factor
-  authentication".
+  authentication" and "Media storage (S3 offload)".
 
 ## Secrets
 
@@ -324,27 +324,52 @@ docker-entrypoint.sh's own random defaults, or every restart logs everyone
 out. The resulting Kubernetes Secret is mounted directly into both the
 WordPress and MySQL pods -- no duplication into GitHub Actions secrets.
 
+Once `s3Uploads.enabled` is turned on for an environment (see "Media storage
+(S3 offload)"), that same item also needs `s3-access-key-id` and
+`s3-secret-access-key` for the WP Offload Media plugin.
+
 The only thing GitHub Actions holds is `KUBECONFIG_FILE` per environment, a
 namespace-scoped `github-deploy` service account token (see `notch8-ops`'s
 `terraform/modules/github-deploy-sa`).
 
-### Before the first rollout of this PVC change
+## Media storage (S3 offload)
 
-Once the subPath mount lands, `/var/www/html` stops being the persisted
-volume (only `wp-content/uploads` is), so the running pod's `wp-config.php`
--- and whatever auth keys/salts it currently has -- becomes unreachable
-after cutover. Copy the 8 keys/salts into each environment's 1Password item
-*before* rolling this out, from the pod that's about to be replaced:
+`wp-content/uploads` is not on a volume at all -- media is offloaded to S3 and
+served from there (optionally via CloudFront) by
+[WP Offload Media Lite](https://wordpress.org/plugins/amazon-s3-and-cloudfront/),
+baked into the image (see "Versions"). This is what removes the last reason
+the old deployment needed `Recreate` + a `ReadWriteOnce` PVC -- see
+[notch8-ops#738](https://github.com/notch8/notch8-ops/issues/738).
 
-```
-kubectl exec -n <namespace> deploy/<release>-wordpress -- \
-  grep -E "define\( *'(AUTH_KEY|SECURE_AUTH_KEY|LOGGED_IN_KEY|NONCE_KEY|AUTH_SALT|SECURE_AUTH_SALT|LOGGED_IN_SALT|NONCE_SALT)'" \
-  /var/www/html/wp-config.php
-```
+The plugin is configured entirely by the `AS3CF_SETTINGS` wp-config constant
+`deployment.yaml` builds from the chart's `s3Uploads` values (bucket, region,
+CloudFront delivery domain, and an access key from the shared secret) --
+nothing to click through in wp-admin. A must-use plugin,
+`wordpress/files/mu-plugins/s3-uploads-policy.php`, activates it on first load
+and blocks deactivating it from wp-admin, the same way
+`two-factor-policy.php` does for Two Factor.
 
-Also confirm nothing was installed through wp-admin that only lives on the
-old full-volume mount -- any plugin or mu-plugin added outside of this
-chart's image/ConfigMaps won't survive the cutover to an uploads-only PVC.
+The S3 bucket, its IAM user/access key, and (optionally) its CloudFront
+distribution live in `notch8-ops` (`terraform/s3.tf`, `wp_uploads_iam.tf`,
+`cloudfront_wp_uploads.tf`), one bucket per cluster via the `wp-uploads` key
+in `enable_s3_buckets`. Bucket versioning plus a 90-day noncurrent-version
+expiration is the backup/retention story -- an overwritten or deleted upload
+is recoverable for 90 days, after which S3 reclaims the storage.
+
+### Turning it on for an environment
+
+1. In `notch8-ops`, apply with `"wp-uploads"` in that cluster's
+   `enable_s3_buckets` and (if using CloudFront) `enable_wp_uploads_cloudfront
+   = true` / `wp_uploads_cloudfront_host` set, then add the ACM cert's DNS
+   validation CNAME and point the CloudFront host at the distribution in
+   Cloudflare (see that file's header comment for the exact sequence).
+2. Create an access key for the `<cluster>-wp-uploads` IAM user and store it
+   in that environment's 1Password item as `s3-access-key-id` /
+   `s3-secret-access-key` (see "Secrets").
+3. Set `s3Uploads.enabled: true` in `ops/staging-values.yaml` or
+   `ops/production-values.yaml` and run the **Deploy** workflow. Setting it
+   before step 2 would make the `ExternalSecret` fail on fields that don't
+   exist yet, so keep the order.
 
 
 ## Backups
@@ -410,19 +435,22 @@ rebuilding it. Bump `WP_VERSION` (and the `FROM` line's digest) to pick up a
 new WordPress or PHP release -- the en_GB language pack URL is derived from
 `WP_VERSION`, not a separate literal, so there's nothing else to edit there.
 
-The image also bakes in a pinned, checksum-verified copy of the Two Factor
-plugin (`TWO_FACTOR_VERSION`/`TWO_FACTOR_SHA256`) and the en_GB core language
-pack (`WP_LANG_EN_GB_SHA256`), staged where `docker-entrypoint.sh` seeds a
-fresh `/var/www/html`. Neither checksum is published anywhere Renovate (or a
-human bumping either version by hand) could just read --
+The image also bakes in pinned, checksum-verified copies of the Two Factor
+plugin (`TWO_FACTOR_VERSION`/`TWO_FACTOR_SHA256`), WP Offload Media Lite
+(`WP_OFFLOAD_MEDIA_VERSION`/`WP_OFFLOAD_MEDIA_SHA256`), and the en_GB core
+language pack (`WP_LANG_EN_GB_SHA256`), staged where `docker-entrypoint.sh`
+seeds a fresh `/var/www/html`. None of these checksums are published anywhere
+Renovate (or a human bumping a version by hand) could just read --
 `.github/workflows/fix-dockerfile-checksums.yaml` recomputes and commits
-both on any PR that touches `Dockerfile`.
+them all on any PR that touches `Dockerfile`.
 
-Only `wp-content/uploads` persists (`persistence` in `wordpress/values.yaml`)
--- core, plugins, and mu-plugins all come from the image on every pod start,
-which is what makes the baked-in Two Factor plugin and `pluginLockdown.enabled`
-(see "Two-factor authentication") actually take effect, rather than being
-shadowed by whatever was previously installed on the old whole-volume mount.
+Nothing in the pod persists -- core, plugins, and mu-plugins all come from
+the image on every pod start, and media goes straight to S3 (see "Media
+storage (S3 offload)") instead of a volume. That statelessness is what makes
+the baked-in Two Factor plugin and `pluginLockdown.enabled` (see "Two-factor
+authentication") actually take effect, rather than being shadowed by
+whatever was previously installed, and it's what lets the Deployment use a
+plain `RollingUpdate` strategy instead of `Recreate`.
 
 `mysql` is pinned the same way (`mysql.image.tag` in
 `wordpress/values.yaml`), matching what's actually running rather than the

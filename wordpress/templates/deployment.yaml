@@ -8,7 +8,7 @@ metadata:
 spec:
   replicas: {{ .Values.replicaCount }}
   strategy:
-    type: Recreate
+    type: RollingUpdate
   selector:
     matchLabels:
       app.kubernetes.io/name: wordpress
@@ -27,14 +27,8 @@ spec:
         checksum/php-uploads: {{ include (print $.Template.BasePath "/configmap-php-uploads.yaml") . | sha256sum }}
         checksum/two-factor: {{ include (print $.Template.BasePath "/configmap-two-factor.yaml") . | sha256sum }}
         checksum/site-hardening: {{ include (print $.Template.BasePath "/configmap-site-hardening.yaml") . | sha256sum }}
+        checksum/s3-uploads: {{ include (print $.Template.BasePath "/configmap-s3-uploads.yaml") . | sha256sum }}
     spec:
-      # On a fresh PVC (or any volume without an existing wp-content/uploads
-      # directory), kubelet creates the subPath dir as root:root -- Apache
-      # (www-data) can't write to it otherwise. OnRootMismatch skips the
-      # recursive chown once the volume root is already correct.
-      securityContext:
-        fsGroup: 33
-        fsGroupChangePolicy: OnRootMismatch
       containers:
         - name: wordpress
           image: "{{ .Values.image.repository }}:{{ required "image.tag is required" .Values.image.tag }}"
@@ -69,15 +63,47 @@ spec:
             - name: ENACT_2FA_APP_PASSWORD_USERS
               value: {{ .Values.twoFactor.applicationPasswordUsers | toJson | quote }}
             {{- end }}
-            {{- if .Values.pluginLockdown.enabled }}
-            # Core/plugins/mu-plugins all come from the image now (wp-content/
-            # uploads is the only persisted path below), so there's nothing
-            # for wp-admin's install/update/file-editor screens to act on
-            # that would survive a restart anyway. See README.md "Versions".
+            {{- if .Values.s3Uploads.enabled }}
+            - name: WORDPRESS_S3_UPLOADS_BUCKET
+              value: {{ required "s3Uploads.bucket is required" .Values.s3Uploads.bucket | quote }}
+            - name: WORDPRESS_S3_UPLOADS_REGION
+              value: {{ required "s3Uploads.region is required" .Values.s3Uploads.region | quote }}
+            - name: WORDPRESS_S3_UPLOADS_DELIVERY_DOMAIN
+              value: {{ required "s3Uploads.deliveryDomain is required" .Values.s3Uploads.deliveryDomain | quote }}
+            - name: WORDPRESS_S3_UPLOADS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.global.secretName }}
+                  key: s3-access-key-id
+            - name: WORDPRESS_S3_UPLOADS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.global.secretName }}
+                  key: s3-secret-access-key
+            {{- end }}
+            {{- if or .Values.pluginLockdown.enabled .Values.s3Uploads.enabled }}
             - name: WORDPRESS_CONFIG_EXTRA
               value: |
+                {{- if .Values.pluginLockdown.enabled }}
                 define('DISALLOW_FILE_MODS', true);
                 define('DISALLOW_FILE_EDIT', true);
+                {{- end }}
+                {{- if .Values.s3Uploads.enabled }}
+                define('AS3CF_SETTINGS', serialize(array(
+                    'provider' => 'aws',
+                    'access-key-id' => getenv('WORDPRESS_S3_UPLOADS_ACCESS_KEY_ID'),
+                    'secret-access-key' => getenv('WORDPRESS_S3_UPLOADS_SECRET_ACCESS_KEY'),
+                    'bucket' => getenv('WORDPRESS_S3_UPLOADS_BUCKET'),
+                    'region' => getenv('WORDPRESS_S3_UPLOADS_REGION'),
+                    'copy-to-s3' => true,
+                    'serve-from-s3' => true,
+                    'remove-local-file' => true,
+                    'enable-delivery-domain' => true,
+                    'delivery-domain' => getenv('WORDPRESS_S3_UPLOADS_DELIVERY_DOMAIN'),
+                    'delivery-provider' => 'aws',
+                    'force-https' => true,
+                )));
+                {{- end }}
             {{- end }}
           ports:
             - containerPort: 80
@@ -85,13 +111,9 @@ spec:
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
-            # Only uploads persist -- core, plugins, and mu-plugins all come
+            # Nothing here persists -- core, plugins, and mu-plugins all come
             # from the image (or the mu-plugin ConfigMaps below) fresh on
-            # every pod start. subPath exposes just that subdirectory of the
-            # existing PVC; nothing needed to move or copy it there.
-            - name: wp-content
-              mountPath: /var/www/html/wp-content/uploads
-              subPath: wp-content/uploads
+            # every pod start; uploads go straight to S3 (s3Uploads above).
             - name: php-uploads
               mountPath: /usr/local/etc/php/conf.d/uploads.ini
               subPath: uploads.ini
@@ -110,14 +132,12 @@ spec:
               mountPath: /var/www/html/wp-content/mu-plugins/site-hardening.php
               subPath: site-hardening.php
             {{- end }}
+            {{- if .Values.s3Uploads.enabled }}
+            - name: s3-uploads
+              mountPath: /var/www/html/wp-content/mu-plugins/s3-uploads-policy.php
+              subPath: s3-uploads-policy.php
+            {{- end }}
       volumes:
-        - name: wp-content
-          {{- if .Values.persistence.enabled }}
-          persistentVolumeClaim:
-            claimName: {{ .Release.Name }}-wordpress
-          {{- else }}
-          emptyDir: {}
-          {{- end }}
         - name: php-uploads
           configMap:
             name: {{ .Release.Name }}-php-uploads
@@ -135,4 +155,9 @@ spec:
         - name: site-hardening
           configMap:
             name: {{ .Release.Name }}-site-hardening
+        {{- end }}
+        {{- if .Values.s3Uploads.enabled }}
+        - name: s3-uploads
+          configMap:
+            name: {{ .Release.Name }}-s3-uploads
         {{- end }}
