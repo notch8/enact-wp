@@ -2,7 +2,14 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended"],
   "enabledManagers": ["github-actions", "dockerfile", "helm-values", "custom.regex"],
-  "schedule": ["before 9am on monday"],
+  "prConcurrentLimit": 3,
+  "packageRules": [
+    {
+      "description": "MySQL 26.x is the year-numbered innovation track; stay on the 9.x long-term support line.",
+      "matchPackageNames": ["mysql"],
+      "allowedVersions": "/^9\\./"
+    }
+  ],
   "customDatasources": {
     "wordpress-plugin": {
       "defaultRegistryUrlTemplate": "https://api.wordpress.org/plugins/info/1.0/{{packageName}}.json",
