@@ -24,7 +24,7 @@ jobs:
   # to main -- not just a PR -- still can't reach `deploy` without passing.
   checks:
     runs-on: ubuntu-latest
-    container: dtzar/helm-kubectl:3.19.1
+    container: dtzar/helm-kubectl:4.3.0
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -96,7 +96,7 @@ jobs:
   deploy:
     needs: [checks, resolve-environment, build-image]
     runs-on: ubuntu-latest
-    container: dtzar/helm-kubectl:3.19.1
+    container: dtzar/helm-kubectl:4.3.0
     environment: ${{ needs.resolve-environment.outputs.environment }}
     env:
       DEPLOY_ENVIRONMENT: ${{ needs.resolve-environment.outputs.environment }}
