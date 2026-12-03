@@ -20,8 +20,8 @@ RUN apt-get update \
 
 # Two Factor (https://wordpress.org/plugins/two-factor/), pinned and
 # checksum-verified. Staged where docker-entrypoint.sh seeds a fresh/empty
-# /var/www/html on every pod start (only wp-content/uploads persists; see
-# README.md "Versions").
+# /var/www/html on every pod start (nothing in it persists; see README.md
+# "Versions").
 ARG TWO_FACTOR_VERSION=0.17.0
 ARG TWO_FACTOR_SHA256=4d1b0f8e5d82e24876c2b4e86f119122e28a8dbaf76dfde495173226c3356f37
 RUN curl -fsSL -o /tmp/two-factor.zip "https://downloads.wordpress.org/plugin/two-factor.${TWO_FACTOR_VERSION}.zip" \
@@ -29,9 +29,19 @@ RUN curl -fsSL -o /tmp/two-factor.zip "https://downloads.wordpress.org/plugin/tw
     && unzip -q /tmp/two-factor.zip -d /usr/src/wordpress/wp-content/plugins/ \
     && rm /tmp/two-factor.zip
 
+# WP Offload Media Lite (https://wordpress.org/plugins/amazon-s3-and-cloudfront/),
+# pinned and checksum-verified. Configured via the AS3CF_SETTINGS constant in
+# deployment.yaml's s3Uploads block -- notch8-ops#738.
+ARG WP_OFFLOAD_MEDIA_VERSION=3.4.4
+ARG WP_OFFLOAD_MEDIA_SHA256=8f7dd3b3929e51542f2148f2350eed400a0d8daa30d575d37db86da7f8296930
+RUN curl -fsSL -o /tmp/wp-offload-media.zip "https://downloads.wordpress.org/plugin/amazon-s3-and-cloudfront.${WP_OFFLOAD_MEDIA_VERSION}.zip" \
+    && echo "${WP_OFFLOAD_MEDIA_SHA256}  /tmp/wp-offload-media.zip" | sha256sum -c - \
+    && unzip -q /tmp/wp-offload-media.zip -d /usr/src/wordpress/wp-content/plugins/ \
+    && rm /tmp/wp-offload-media.zip
+
 # en_GB core language pack, matching WP_VERSION above by construction --
 # only the checksum needs a bump when that changes.
-ARG WP_LANG_EN_GB_SHA256=dfb7ae1343bf750c5a72bd4115fe912873df7bdfe07e555b6b7f82d58af34c1a
+ARG WP_LANG_EN_GB_SHA256=777b67d16b4e7b439b614124149f1e299b9fee9a2e03bd424b63a196013dd3bd
 RUN mkdir -p /usr/src/wordpress/wp-content/languages \
     && curl -fsSL -o /tmp/en_GB.zip "https://downloads.wordpress.org/translation/core/${WP_VERSION}/en_GB.zip" \
     && echo "${WP_LANG_EN_GB_SHA256}  /tmp/en_GB.zip" | sha256sum -c - \

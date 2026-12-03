@@ -1,0 +1,118 @@
+suite: S3 uploads offload
+templates:
+  - templates/deployment.yaml
+  - templates/configmap-s3-uploads.yaml
+  # referenced by deployment.yaml's checksum annotations, so they must be in
+  # this suite's render context
+  - templates/configmap-private-site.yaml
+  - templates/configmap-php-uploads.yaml
+  - templates/configmap-two-factor.yaml
+  - templates/configmap-site-hardening.yaml
+values:
+  - ../../ops/staging-values.yaml
+set:
+  image.tag: test
+  s3Uploads.enabled: true
+  s3Uploads.bucket: enact-wp-uploads-staging-822951369940
+  s3Uploads.region: eu-west-1
+  s3Uploads.deliveryDomain: wp-uploads-staging.enacthyku.com
+tests:
+  - it: mounts the s3-uploads-policy mu-plugin from the chart's files/ source
+    asserts:
+      - template: templates/deployment.yaml
+        contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: s3-uploads
+            mountPath: /var/www/html/wp-content/mu-plugins/s3-uploads-policy.php
+            subPath: s3-uploads-policy.php
+      - template: templates/configmap-s3-uploads.yaml
+        matchRegex:
+          path: data["s3-uploads-policy.php"]
+          pattern: "Plugin Name: S3 Uploads Policy"
+
+  - it: passes the bucket, region, and delivery domain as plain env vars
+    asserts:
+      - template: templates/deployment.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WORDPRESS_S3_UPLOADS_BUCKET
+            value: enact-wp-uploads-staging-822951369940
+      - template: templates/deployment.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WORDPRESS_S3_UPLOADS_REGION
+            value: eu-west-1
+      - template: templates/deployment.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WORDPRESS_S3_UPLOADS_DELIVERY_DOMAIN
+            value: wp-uploads-staging.enacthyku.com
+
+  - it: sources the access key from the shared secret, not plain values
+    asserts:
+      - template: templates/deployment.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WORDPRESS_S3_UPLOADS_ACCESS_KEY_ID
+            valueFrom:
+              secretKeyRef:
+                name: wordpress-db-credentials
+                key: s3-access-key-id
+      - template: templates/deployment.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WORDPRESS_S3_UPLOADS_SECRET_ACCESS_KEY
+            valueFrom:
+              secretKeyRef:
+                name: wordpress-db-credentials
+                key: s3-secret-access-key
+
+  - it: defines AS3CF_SETTINGS from the container environment
+    asserts:
+      - template: templates/deployment.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WORDPRESS_CONFIG_EXTRA
+            value: |
+              define('DISALLOW_FILE_MODS', true);
+              define('DISALLOW_FILE_EDIT', true);
+              define('AS3CF_SETTINGS', serialize(array(
+                  'provider' => 'aws',
+                  'access-key-id' => getenv('WORDPRESS_S3_UPLOADS_ACCESS_KEY_ID'),
+                  'secret-access-key' => getenv('WORDPRESS_S3_UPLOADS_SECRET_ACCESS_KEY'),
+                  'bucket' => getenv('WORDPRESS_S3_UPLOADS_BUCKET'),
+                  'region' => getenv('WORDPRESS_S3_UPLOADS_REGION'),
+                  'copy-to-s3' => true,
+                  'serve-from-s3' => true,
+                  'remove-local-file' => true,
+                  'enable-delivery-domain' => true,
+                  'delivery-domain' => getenv('WORDPRESS_S3_UPLOADS_DELIVERY_DOMAIN'),
+                  'delivery-provider' => 'aws',
+                  'force-https' => true,
+              )));
+
+  - it: omits the mu-plugin, its env, and its ConfigMap when s3Uploads.enabled is false
+    set:
+      s3Uploads.enabled: false
+    asserts:
+      - template: templates/deployment.yaml
+        notContains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: s3-uploads
+      - template: templates/deployment.yaml
+        notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: WORDPRESS_S3_UPLOADS_BUCKET
+      - template: templates/configmap-s3-uploads.yaml
+        hasDocuments:
+          count: 0

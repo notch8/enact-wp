@@ -15,3 +15,11 @@ privateSite:
 twoFactor:
   enabled: true
   enforce: true
+
+# notch8-ops#738. enabled stays false until the bucket/CloudFront distribution
+# exist and 1Password has s3-access-key-id/s3-secret-access-key for this env.
+s3Uploads:
+  enabled: false
+  bucket: enact-wp-uploads-production-822951369940
+  region: eu-west-1
+  deliveryDomain: wp-uploads.enacthyku.com

@@ -26,3 +26,29 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: "externalSecret.storeName is required"
+
+  - it: fails to render without s3Uploads.bucket when s3Uploads is enabled
+    set:
+      image.tag: test
+      ingress.hostname: example.test
+      externalSecret.onePasswordItem: test-item
+      externalSecret.storeName: test-store
+      s3Uploads.enabled: true
+      s3Uploads.bucket: ""
+      s3Uploads.deliveryDomain: example-uploads.test
+    asserts:
+      - failedTemplate:
+          errorMessage: "s3Uploads.bucket is required"
+
+  - it: fails to render without s3Uploads.deliveryDomain when s3Uploads is enabled
+    set:
+      image.tag: test
+      ingress.hostname: example.test
+      externalSecret.onePasswordItem: test-item
+      externalSecret.storeName: test-store
+      s3Uploads.enabled: true
+      s3Uploads.bucket: example-bucket
+      s3Uploads.deliveryDomain: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: "s3Uploads.deliveryDomain is required"
