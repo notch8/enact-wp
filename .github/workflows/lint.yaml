@@ -9,7 +9,7 @@ on:
 jobs:
   helm-checks:
     runs-on: ubuntu-latest
-    container: dtzar/helm-kubectl:3.9.4
+    container: dtzar/helm-kubectl:3.19.1
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
