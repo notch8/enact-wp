@@ -1,7 +1,7 @@
 # Matches what's actually running today (WP 7.1.4, PHP 8.3.x) -- the chart's
 # image.repository/image.tag get overridden at deploy time to this image.
 ARG WP_VERSION=7.1.4
-FROM wordpress:${WP_VERSION}-php8.3-apache@sha256:6888208af0e3cb93af427c13a434273b07ba353ce9e2d5a29abe3031bb28ea3a
+FROM wordpress:${WP_VERSION}-php8.3-apache@sha256:074f9ef5429025dab76a4242f5b796f64ae76a49dd19b6708ad29e1893a8d383
 
 # Re-declares the global ARG above so RUN steps in this stage can use it too
 # (Docker scopes an ARG declared before FROM to the FROM line only).
