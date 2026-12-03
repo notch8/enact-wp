@@ -23,7 +23,7 @@ namespace="${2}"
 
 helm upgrade \
     --install \
-    --atomic \
+    --rollback-on-failure \
     --timeout 15m0s \
     $HELM_EXTRA_ARGS \
     --namespace="$namespace" \
