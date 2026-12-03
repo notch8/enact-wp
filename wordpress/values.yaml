@@ -115,7 +115,7 @@ mysql:
     repository: mysql
     # Matches what's actually running (9.7.2). Renovate's helm-values manager
     # proposes bumps to this tag and its digest.
-    tag: "9.7.4@sha256:c9a3824e69ce61f18b2573ec26639904bd83e772e922439523729983d0d12330"
+    tag: "26.10.0@sha256:144d9b5b956be348519c6f034d80eb62757c737a5b8991fb4e49bb941b28939d"
     pullPolicy: IfNotPresent
   resources:
     requests:
